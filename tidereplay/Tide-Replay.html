@@ -1,0 +1,678 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="project-repo" content="v0lcanof1sh/tide-replay">
+<meta name="version" content="0.1.0-preview.2">
+<title>Tide Replay · 协作回放</title>
+<style>*{box-sizing:border-box} :root{color-scheme:dark;--fg:#eaf7fb;--dim:#9eb6c5;--mint:#69f0cd;--border:#263e52}
+body{background:radial-gradient(ellipse at 35% 14%,#11273b,transparent 64%),#08121f;color:var(--fg);margin:0;font:15px/1.5 system-ui,sans-serif;min-height:100vh}
+header,main{width:min(1180px,92%);margin:auto}
+header,.brand,.actions,.heading,.toolbar,.hud,.controls,.transport,footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{padding:22px 0;border-bottom:1px solid var(--border)}.brand{font:bold 22px/1 system-ui;letter-spacing:-.9px}
+button,select{font:inherit;font-size:14px;padding:9px 13px;border:1px solid #30485a;background:#15293a;border-radius:10px;color:var(--fg);cursor:pointer}
+button:hover,select:hover{border-color:var(--mint)}button:disabled{opacity:.45;cursor:default}button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--mint)}
+.heading{margin:32px 0 22px;align-items:flex-end}.kicker,.hud,#detail,footer{font:13px/1.6 ui-monospace,monospace;color:var(--dim)}.kicker{color:var(--mint);letter-spacing:1.5px}h1{margin:4px 0 0;font-size:32px;letter-spacing:1px}
+.stats{color:var(--dim);font-size:14px}.stats strong{color:var(--fg);font:24px ui-monospace,monospace;margin:0 5px 0 16px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:16px}
+.ocean,aside,.controls{border:1px solid var(--border);border-radius:20px;overflow:hidden;background:#0e1d2b}
+.ocean,aside{position:relative;height:clamp(430px,55vh,610px)}
+canvas{width:100%;height:100%;display:block}.hud,.focus{position:absolute;left:0;right:0;padding:18px 22px;pointer-events:none}
+.hud{top:0;color:#e2fffc;letter-spacing:.8px}.focus{bottom:0;background:linear-gradient(transparent,#041425e8 55%);padding-top:55px}
+#who{color:var(--mint);font-weight:600;overflow-wrap:anywhere}#path{font:600 19px/1.5 ui-monospace,monospace;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;margin:4px 0}
+#detail{pointer-events:auto}a{color:var(--mint);text-underline-offset:4px}
+aside{padding:20px;display:flex;flex-direction:column}.toolbar b{font-size:17px}.toolbar select{font-size:13px;padding:5px 7px}
+.hint{font-size:13px;color:var(--dim);margin:14px 0 22px;line-height:1.8}#jumps{overflow:auto;display:grid;gap:10px;color:var(--dim)}
+.jump{text-align:left;min-width:0;display:grid;gap:6px;padding:13px;background:#132535;border-color:#233b4b;overflow-wrap:anywhere}
+.jump[aria-current=true]{border-color:#58dfbf;background:#163641}.jump b{color:#fff1c8;font:600 16px ui-monospace,monospace}
+.jump small{color:#a9c7d6;font-size:12px}.jump span{font-size:13px}
+.controls{padding:16px 20px;margin:16px 0;gap:22px}#play{background:var(--mint);color:#0e2634;font-weight:650;min-width:84px}#prev,#next{font-size:22px;line-height:20px}
+.scrub{flex:1;position:relative;display:flex;align-items:center}#seek{width:100%;margin:0;accent-color:var(--mint);cursor:pointer}#marks{position:absolute;inset:-4px 8px auto;pointer-events:none}#marks i{position:absolute;top:-8px;width:6px;height:6px;background:#ffd783;transform:translateX(-50%) rotate(45deg)}
+footer{font-size:12px;flex-wrap:wrap}details{color:var(--dim);padding:22px 0 40px;font-size:14px}summary{cursor:pointer}code{overflow-wrap:anywhere;color:#c7f8ee}#error{color:#ffc3b3;overflow-wrap:anywhere}#error:not(:empty){margin-bottom:16px}
+@media(max-width:850px){.stage{display:contents}main{display:flex;flex-direction:column}aside{order:3;height:auto;max-height:395px}footer{order:4;margin-top:16px}details{order:5}.heading{align-items:start;flex-direction:column;margin:20px 0}.stats strong:first-child{margin-left:0}.ocean{height:460px}header{flex-wrap:wrap;gap:18px}.controls{gap:12px;padding:13px 10px}.transport{gap:5px}.controls button{padding:9px 10px}#play{min-width:68px}}
+@media(max-width:520px){.ocean{height:475px}.stats{font-size:12px}.stats strong{font-size:20px;margin-left:10px}.actions{width:100%}.controls{flex-wrap:wrap}.scrub{order:-1;flex-basis:100%;margin:13px 4px 4px}#path{font-size:15px}.hud,.focus{padding-inline:14px}.hud{font-size:11px}}
+#files{padding:0 0 14px;overflow-wrap:anywhere}#filelist{font:13px/2 ui-monospace,monospace;padding-left:32px}#filelist button{font-size:12px;padding:3px 8px}
+@media(max-width:850px){#files{order:2}}
+@media(max-width:520px){#path{overflow-x:auto;text-overflow:clip;pointer-events:auto}#who{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}}
+#guide:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-8px 0 18px;color:#c0d4df;font-size:14px}
+#walk,#community{color:var(--mint);white-space:nowrap}
+#feedback{background:#0e1d2b;color:var(--fg);border-radius:20px;border:1px solid #34556d;width:min(92vw,520px);padding:24px}
+#feedback::backdrop{background:#000b}
+#feedback h2{font-size:21px;margin:0}
+#feedback p,#status{font-size:14px;color:#c0d4df}
+#feedback label{display:block;margin:16px 0 8px}
+#feedback textarea,#feedback select{font:inherit;width:100%;background:#081725;color:var(--fg);border:1px solid #38566c;border-radius:10px;padding:10px}
+#feedback textarea{resize:vertical}
+#feedback .privacy{font-size:13px;color:var(--dim)}
+.draft-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#copy{background:var(--mint);color:#0e2634;font-weight:650}
+#status:not(:empty){margin-top:12px;color:var(--mint)}
+@media(max-width:620px){
+  #guide:not([hidden]){align-items:start;flex-direction:column}
+  .actions{flex-wrap:wrap;gap:6px}
+  .actions button,.actions select{padding:9px 7px;font-size:13px}
+  #feedback{padding:16px}
+}
+#live:not([hidden]){padding:12px 16px;margin-bottom:18px;border-radius:12px;background:#123944;color:var(--mint);overflow-wrap:anywhere}
+#language{font-weight:600}
+html[lang=en] .stats strong{font-size:20px}
+@media(max-width:900px){header,.actions{flex-wrap:wrap}.actions{justify-content:start}html[lang=en] .stats{font-size:12px}}
+@media(max-width:520px){.heading{margin:14px 0 18px}html[lang=en] .stats strong{margin-left:6px;font-size:17px}.actions{width:auto}html[lang=en] .hud{font-size:10px}}
+</style>
+<body><script type="text/plain" id="exporter">import {execFileSync} from 'node:child_process'
+import {resolve} from 'node:path'
+'use strict'
+function analyze(events, minutes = 15, translate = zh=>zh) {
+  if (!Array.isArray(events) || !events.length || events.length > 500)
+    throw Error(translate('请选择含 1–500 条事件的 JSON 数组','Choose a JSON array with 1–500 events'))
+  const actors = new Set()
+  let paths = 0
+  const ordered = events.map((e,i) => {
+    const at = typeof e?.time === 'string' ? Date.parse(e.time) : NaN
+    if (!Number.isFinite(at) || !/(Z|[+-]\d\d:\d\d)$/.test(e.time) ||
+        typeof e.actor !== 'string' || !e.actor.trim() || e.actor.length > 80 ||
+        !Array.isArray(e.files) || !e.files.length ||
+        e.files.some(f => typeof f !== 'string' || !f.trim() || f.length > 2048))
+      throw Error(translate('第 '+(i+1)+' 条数据有误，请检查 time（含时区）、actor 和 files','Invalid event '+(i+1)+'. Check time (with timezone), actor and files.'))
+    actors.add(e.actor)
+    paths += e.files.length
+    if (actors.size > 12 || paths > 20000) throw Error(translate('单次最多 12 位参与者、20,000 个文件记录，请缩小范围','Limit: 12 contributors and 20,000 file entries.'))
+    return {at,actor:e.actor,files:[...new Set(e.files)],sha:e.sha}
+  }).sort((a,b)=>a.at-b.at)
+  const latest = new Map()
+  ordered.forEach((e,i)=>{
+    e.links = []
+    for (const path of e.files) {
+      const prev = latest.get(path)
+      if (prev !== undefined && ordered[prev].actor !== e.actor &&
+          e.at - ordered[prev].at <= minutes*60000) {
+        e.links.push({path,prev})
+      }
+      latest.set(path,i)
+    }
+  })
+  return ordered
+}
+if (typeof module !== 'undefined') module.exports = {analyze}
+
+const core={analyze}
+const [repo, count='30', flag] = process.argv.slice(2)
+if (!repo || !/^\d+$/.test(count) || +count < 1 || +count > 500 || (flag && flag !== '--paths')) {
+  console.error('Usage: node export.mjs REPO [1-500] [--paths]')
+  process.exit(1)
+}
+function git(...args) {
+  return execFileSync('git',['-C',resolve(repo),...args],{encoding:'utf8',maxBuffer:8*1024*1024})
+}
+const alias = (map,v,prefix)=>{
+  if (!map.has(v)) map.set(v,prefix+(map.size+1))
+  return map.get(v)
+}
+try {
+  const actors=new Map(), paths=new Map(), out=[]
+  const log=git('log','--no-show-signature','--no-merges','-n',count,'--format=%H%x00%ct%x00%ae','HEAD','--')
+  for (const line of log.trimEnd().split('\n').reverse()) {
+    if (!line) continue
+    const [sha,sec,mail]=line.split('\0')
+    const files=git('diff-tree','--root','--no-commit-id','--no-renames','--name-only','-r','-z',sha,'--')
+      .split('\0').filter(Boolean)
+    if (!files.length) continue
+    out.push({time:new Date(Number(sec)*1000).toISOString(),actor:alias(actors,mail,'Dev '),
+      files:flag==='--paths'?files:files.map(f=>alias(paths,f,'File '))})
+  }
+  core.analyze(out)
+  process.stdout.write(JSON.stringify(out,null,2)+'\n')
+} catch (error) {
+  console.error('无法导出。请检查仓库历史或减少提交数。',error.message)
+  process.exitCode=1
+}
+</script>
+<header>
+  <div class="brand"><svg width="38" height="32" viewBox="0 0 38 32" aria-hidden="true"><path d="M1 11L7 5L18 13L30 4L37 11L18 26Z" fill="#65ead5"/><path d="M1 21L8 15L18 23L30 14L37 21L18 32Z" fill="#45a2dd"/></svg>Tide Replay</div>
+  <div class="actions"><button id="language" aria-label="English / 中文">EN</button><button id="community" data-en="Feedback & updates">反馈与更新</button><select id="source" aria-label="数据来源" data-aria="Source"><option value="orca" data-en="Orca · Public commits">Orca · 公开提交</option><option value="demo" data-en="Agent · Simulation">Agent · 模拟事件</option></select>
+  <button id="pick" data-en="Import JSON ↑">导入 JSON ↑</button><input type="file" id="upload" accept=".json" hidden></div>
+</header>
+<main>
+  <div class="heading"><div><div class="kicker" id="caption"></div><h1 data-en="Team replay">协作回放</h1></div>
+  <div class="stats" id="stats"></div></div>
+  <div id="live" hidden role="status"></div>
+  <div id="error" role="alert"></div>
+  <div id="guide">
+    <span id="instruction" aria-live="polite" data-en="Each fish is a contributor. See who edited the same file within half an hour.">每条鱼代表一位参与者。看看谁在半小时内接力修改了同一个文件。</span>
+    <button id="walk" data-en="Take the tour →">试试 3 步导览 →</button>
+  </div>
+  <section class="stage">
+    <div class="ocean">
+      <canvas id="tank" aria-label="每条鱼代表一位参与者，虚线连接先后修改同一文件的两位参与者" data-aria="Each fish is a contributor. Dotted lines show consecutive edits by different contributors."></canvas>
+      <div class="hud"><span id="clock"></span><span id="pos"></span></div>
+      <div class="focus"><div id="who"></div><div id="path"></div><div id="detail"></div></div>
+    </div>
+    <aside>
+      <div class="toolbar"><b data-en="File handoffs">同文件接力</b><select id="window" aria-label="接力时间窗口" data-aria="Handoff window"><option value="5" data-en="5 min">5 分钟</option><option value="15" selected data-en="15 min">15 分钟</option><option value="60" data-en="1 hour">1 小时</option><option value="1440" data-en="24 hours">24 小时</option></select></div>
+      <div class="hint" data-en="Two contributors edited the same path within the selected window. Check the changes before assuming a conflict.">不同参与者在窗口内先后改到同一路径。仅用于定位复查点，不代表发生冲突。</div>
+      <div id="jumps"></div>
+    </aside>
+  </section>
+  <section class="controls">
+    <div class="transport"><button id="play">▶ 播放</button><button id="prev" aria-label="上一条" data-aria="Previous">‹</button><button id="next" aria-label="下一条" data-aria="Next">›</button></div>
+    <div class="scrub"><div id="marks"></div><input id="seek" type="range" min="0" max="21" value="0" aria-label="回放位置" data-aria="Timeline"></div>
+    <button id="speed" aria-label="切换速度" data-aria="Playback speed">1×</button>
+  </section>
+  <details id="files"><summary id="filelabel">当前事件的文件</summary><ol id="filelist"></ol></details>
+  <footer><span id="context"></span><span data-en="Local processing · No account">离线处理 · 无需账号</span></footer>
+  <details><summary data-en="How do I replay my project?">怎么试自己的项目？</summary>
+    <p id="export-help" data-en="Run the command below from the source folder, then import the JSON. Requires Node.js and Git. Email addresses and paths are aliased by default.">在本工具目录中运行下方命令，再导入生成的 JSON。需要 Node.js 和 Git，默认用编号代替邮箱和文件路径。</p>
+    <code>node export.mjs /path/to/repo 30 &gt; my-replay.json</code>
+    <p data-en="Or supply a JSON array with time (including zone), actor and files. Up to 500 events and 12 contributors. Playback follows commit time with equal time per event.">也可自备事件数组，每条记录指定带时区的时间、参与者和修改路径。最多 500 条事件、12 位参与者。Git 按提交时间回放，播放时每条事件停留相同时长。</p>
+    <code>[{"time":"2026-12-12T10:00:00Z","actor":"A","files":["app.ts"]}]</code>
+    <p data-en="For Codex CLI, run this from the source folder and open the local address printed in the terminal. Only successful file edits are included.">使用 Codex CLI 时，在源码目录执行以下命令，打开终端打印的本地地址。只记录成功的文件修改。</p>
+    <code>codex exec --json "YOUR TASK" | node capture.mjs --live &gt; replay.json</code>
+  </details>
+</main>
+<dialog id="feedback" aria-labelledby="dialog-title">
+  <div class="toolbar"><h2 id="dialog-title" data-en="Feedback & updates">反馈与更新</h2><button id="close-dialog" aria-label="关闭" data-aria="Close">✕</button></div>
+  <p id="release"></p>
+  <p id="subscribe" data-en="This offline preview has no subscriptions. Share your draft with whoever invited you.">这是离线预览版，暂未开放订阅。可以将反馈发回邀请你试用的人。</p>
+  <label for="kind" data-en="What would you like to share?">想聊什么？</label>
+  <select id="kind">
+    <option data-en="First impressions">试用感受</option><option data-en="Bug report">遇到问题</option><option data-en="Feature request">功能建议</option>
+  </select>
+  <label id="question" for="message">哪一步最有用？下次会在什么场景打开它？</label>
+  <textarea id="message" rows="4" maxlength="3000" placeholder="一句话也可以。请删去私有路径、姓名和代码。"></textarea>
+  <p class="privacy" data-en="Your draft includes only the version, category and your message. No attachments or automatic submission.">草稿仅包含版本、反馈类型和你写的内容。不会附加导入文件，也不会自动发送。</p>
+  <div class="draft-actions">
+    <button id="copy" disabled data-en="Copy feedback">复制反馈</button><button id="save" disabled data-en="Save draft">保存草稿</button>
+    <a id="issue" target="_blank" rel="noopener noreferrer" hidden data-en="Open GitHub Issues ↗">前往 GitHub 提交 ↗</a>
+  </div>
+  <div id="status" role="status"></div>
+</dialog>
+<script>// Public commit metadata from stablyai/orca on 2026-12-12 UTC. See README.
+window.orcaEvents = [
+{"time":"2026-12-12T08:41:26Z","actor":"Arnobrizwan","sha":"8cb1cbf6e4448884b7907fe009abfd135710ad38","files":["mobile/src/automations/automation-draft-timezone.test.ts","mobile/src/automations/automation-draft.ts"]},
+{"time":"2026-12-12T08:50:56Z","actor":"AmethystLiang","sha":"8ac423e5a217affd560f39120a8149cb4c3cd8a2","files":["src/renderer/src/store/slices/runtime-host-updates/remote-server-update-store-transport.ts","src/renderer/src/store/slices/runtime-host-updates/remote-server-updates.test.ts","src/renderer/src/store/slices/runtime-host-updates/remote-server-updates.ts"]},
+{"time":"2026-12-12T08:52:47Z","actor":"Pr1p","sha":"2dca6d3ce12bfa7d05677459a9fcdbfaaaf80d53","files":["src/renderer/src/components/tab-group/drag/tab-drop-zone.test.ts","src/renderer/src/components/tab-group/drag/tab-drop-zone.ts","src/renderer/src/components/tab-group/drag/tab-group-panel-split-target.test.ts","src/renderer/src/components/tab-group/drag/tab-group-panel-split-target.ts"]},
+{"time":"2026-12-12T08:54:15Z","actor":"AmethystLiang","sha":"3cbfffcb96876539eed43a80a1773798822dc768","files":["mobile/src/bots/MobileBotGroupDeleteConfirm.tsx","mobile/src/bots/use-mobile-bot-group-editor.tsx"]},
+{"time":"2026-12-12T09:00:47Z","actor":"nwparker","sha":"22b284771ec0224f4bf78606a6615056254a3b7d","files":["src/renderer/src/lib/editor/navigation/advanced-navigation.test.ts","src/renderer/src/lib/editor/navigation/direct-import-definition-resolver.ts","src/renderer/src/lib/editor/navigation/import-path-resolver.ts","src/renderer/src/lib/editor/navigation/in-scope-import-navigation.test.ts","src/renderer/src/lib/editor/navigation/language-grammar-registry.ts","src/renderer/src/lib/editor/navigation/polyglot-and-ast-features.test.ts","src/renderer/src/lib/editor/navigation/polyglot-import-resolvers.ts","src/renderer/src/lib/editor/navigation/same-file-definition-scan.ts","src/renderer/src/lib/editor/navigation/symbol-definition-resolver.ts","src/renderer/src/lib/editor/navigation/tree-sitter-runtime.ts"]},
+{"time":"2026-12-12T09:05:32Z","actor":"AmethystLiang","sha":"56d99d74b3c16abd9a4e0ed15b91c03731bc8151","files":["src/renderer/src/components/settings/runtime-environments/catalog/RuntimeEnvironmentsPane.tsx","src/renderer/src/store/slices/runtime-host-updates/remote-server-updates.test.ts","src/renderer/src/store/slices/runtime-host-updates/remote-server-updates.ts"]},
+{"time":"2026-12-12T09:06:38Z","actor":"AmoabaKelvin","sha":"580d335c1a5e74eb159e92dba351a9f3fb6e0cd7","files":["src/main/browser/agent-browser/session-routing/agent-browser-bridge-state.ts","src/main/browser/agent-browser/testing/agent-browser-bridge-test-harness.ts","src/main/browser/guest-lifecycle/manager/browser-manager-queries.ts","src/main/browser/guest-lifecycle/manager/browser-manager-state.ts","src/main/browser/guest-lifecycle/manager/browser-manager.ts","src/main/browser/guest-lifecycle/manager/popups/browser-manager-guest-popup-policy.ts","src/main/browser/guest-lifecycle/manager/registration/browser-manager-guest-cleanup.ts","src/main/browser/guest-lifecycle/manager/registration/browser-manager-registration.ts","src/main/browser/guest-lifecycle/popups/browser-guest-noopener-popup.ts","src/main/browser/guest-lifecycle/popups/browser-popup-new-tab-intent.ts","src/main/browser/guest-lifecycle/popups/browser-popup-window-features.test.ts","src/main/browser/guest-lifecycle/popups/browser-popup-window-features.ts","src/main/browser/guest-lifecycle/popups/presentation/browser-popup-native-window.ts","src/main/browser/routing/guest-authority/browser-route-guest-popups.ts","src/main/browser/routing/input-ownership/browser-page-input-credit.test.ts","src/main/browser/routing/input-ownership/browser-page-input-credit.ts","src/main/runtime/session-lifecycle/close/close-mobile-session-tab.ts","src/main/runtime/session-lifecycle/projection/build-headless-mobile-session-browser-tabs.ts","src/main/runtime/session-lifecycle/projection/reconcile-headless-mobile-session-browser-tabs.ts","src/main/runtime/session-lifecycle/projection/server-popup-browser-tabs.ts","src/main/runtime/session-tabs/chat/structured-session-tab-close.ts","src/main/runtime/session-tabs/restoration/mobile-session-hydration.ts","src/main/runtime/session-tabs/restoration/mobile-session-publication-preservation.ts","src/main/runtime/terminal/surface/main-surfaces-runtime.ts"]},
+{"time":"2026-12-12T09:06:42Z","actor":"AmoabaKelvin","sha":"48e7f687844d2cdf8cd95b94e29861f657e010ba","files":["config/main-blocking-helper-baseline.txt","src/main/daemon/endpoint/publication/daemon-socket-endpoint-path.ts","src/main/orcad/browser-providers/electron/electron-sidecar-launch.ts","src/main/orcad/browser-providers/electron/electron-sidecar-screencast-proxy.test.ts","src/main/orcad/browser-providers/electron/electron-sidecar-screencast-proxy.ts","src/main/orcad/browser-providers/orcad-sidecar-runtime-client.ts","src/main/runtime/rpc/core.ts","src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts","src/main/runtime/rpc/server/runtime-rpc-request-admission.ts","src/main/runtime/rpc/transport.ts","src/main/runtime/rpc/transports/unix-socket-transport.ts","src/shared/browser/runtime/browser-runtime-capabilities.ts"]},
+{"time":"2026-12-12T09:06:48Z","actor":"AmethystLiang","sha":"4628f6b39ce4d64c09beb4ca7545e1c2221d54b2","files":["src/renderer/src/components/native-chat/subagents/NativeChatSubagentRun.tsx","src/renderer/src/i18n/locales/en.json","src/renderer/src/i18n/locales/ja.json"]},
+{"time":"2026-12-12T09:13:14Z","actor":"AmoabaKelvin","sha":"38c5f695ca76494530b01b177685bb5fd3431283","files":["mobile/src/session/native-chat/transcript/notices/native-chat-notice-line-text.ts","src/main/acp/launch/acp-launch-permission-modes.ts","src/main/acp/options/acp-live-permission-mode.ts","src/main/acp/session/acp-structured-acquire.ts","src/main/acp/session/acp-structured-session-adapter.ts","src/main/acp/session/children/acp-structured-child.ts","src/main/acp/session/start/acp-structured-handshake-permission-mode.test.ts","src/main/acp/session/start/acp-structured-handshake.ts","src/main/acp/session/start/acp-structured-start-open.ts","src/main/native-chat/agent-session-wire/host/structured-agent-session-host-types.ts","src/main/native-chat/agent-session-wire/host/structured-agent-session-provider-child.ts","src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-refused-auto-fallback.test.ts","src/main/native-chat/agent-session-wire/options/structured-agent-session-option-intent.ts","src/main/native-chat/agent-session-wire/providers/structured-agent-session-adapter-permission.ts","src/main/native-chat/agent-session-wire/providers/structured-agent-session-adapter-router.ts","src/main/native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract.ts","src/main/native-chat/agent-session-wire/startup/structured-agent-session-provider-open.ts","src/main/native-chat/agent-session-wire/startup/structured-agent-session-provider-started.ts","src/main/native-chat/agent-session-wire/startup/structured-agent-session-refused-auto-fallback.ts","src/main/runtime/agent-session/installation/runtime-structured-agent-session-bootstrap.ts","src/main/runtime/agent-session/installation/structured-agent-session-host-assembly.ts","src/main/runtime/agent-session/installation/structured-agent-session-runtime-contract.ts","src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-placement-topology.ts","src/renderer/src/components/native-chat/messages/notices/native-chat-failure-notice-text.ts","src/shared/agent-session/failures/agent-session-refusal-details.ts","src/shared/agent-session/failures/agent-session-refusal-notice.ts","src/shared/agent-session/failures/agent-session-refusal-reason-words.ts"]},
+{"time":"2026-12-12T09:15:05Z","actor":"nwparker","sha":"4ae9133f711ce9dfc7c929595b9d3179c16d7756","files":["config/build-plugins/dev-serve-config.ts","docs/development.md","electron.vite.config.ts"]},
+{"time":"2026-12-12T09:15:09Z","actor":"nwparker","sha":"11923cd1f295bbf5b349c94a5ea993db1f91736f","files":["config/patches/@xterm__addon-image@0.10.0-beta.335.patch","config/patches/@xterm__addon-search@0.17.0-beta.334.patch","config/patches/@xterm__addon-serialize@0.15.0-beta.334.patch","config/patches/@xterm__addon-webgl@0.20.0-beta.333.patch","config/patches/@xterm__headless@6.1.0-beta.338.patch","config/patches/@xterm__xterm@6.1.0-beta.340.patch","config/patches/xterm-upstream.json","config/scripts/terminal-dependencies/xterm-patches/regenerate-xterm-patches.mjs","docs/assets/readme-feature-showcase.gif","docs/assets/readme-features/drag-files-to-agents.poster.jpg","docs/assets/readme-features/drag-files-to-agents.webp","mobile/patches/@xterm__addon-webgl@0.20.0-beta.333.patch","mobile/pnpm-lock.yaml","pnpm-lock.yaml"]},
+{"time":"2026-12-12T09:15:14Z","actor":"nwparker","sha":"2fddb30cdc8cf391f5d5407ab38b80424109f4ef","files":["config/scripts/typecheck/project-execution/tsrs-typecheck-compiler.mjs","config/scripts/worktree-storage/reclaim-typecheck-caches.mjs","config/scripts/worktree-storage/reclaim-vite-caches.mjs","config/scripts/worktree-storage/reclaim-worktree-command.mjs","config/scripts/worktree-storage/reclaim-worktree-generated-files.mjs","config/scripts/worktree-storage/reclaim-worktree-generated-files.test.mjs","config/scripts/worktree-storage/reclaim-worktree-space.mjs","docs/readme/worktree-storage-maintenance.md"]},
+{"time":"2026-12-12T09:21:32Z","actor":"nwparker","sha":"335757d99f3623358fcc909976f1e94b4585ac96","files":["src/main/ipc/repos/repo-catalog-handlers.ts","src/main/ipc/repos/wsl-retired-notice-projects-refresh.test.ts","src/main/ipc/repos/wsl-retired-notice-projects-refresh.ts","src/main/ipc/wsl/non-windows-wsl-ipc-stubs.ts","src/main/ipc/wsl/wsl-drive-project-handlers.test.ts","src/main/ipc/wsl/wsl-drive-project-handlers.ts","src/main/persistence/applying-settings/persistence-wsl-drive-legacy-git.test.ts","src/main/persistence/applying-settings/persistence-wsl-new-drive-project-lookup.test.ts","src/main/persistence/loading-store/project-catalog/repo-lifecycle-operations.ts","src/main/workspaces/creation/worktree-root-preparation.ts","src/main/wsl/filesystem/drive-letter-kinds.test.ts","src/main/wsl/filesystem/drive-letter-kinds.ts","src/main/wsl/filesystem/wsl-drive-project-drive-locality.test.ts","src/main/wsl/filesystem/wsl-drive-project-drive-locality.ts","src/main/wsl/filesystem/wsl-drive-project-new-default.test.ts","src/main/wsl/filesystem/wsl-drive-project-new-default.ts","src/main/wsl/filesystem/wsl-drive-project-pending-pin.test.ts","src/main/wsl/filesystem/wsl-drive-project-pending-pin.ts","src/preload/api/wsl/wsl-drive-project-bridge.ts","src/renderer/src/components/settings/agents/runtime/AgentRuntimeSetting.tsx","src/renderer/src/components/settings/general/project-runtime/DefaultWindowsProjectRuntimeSetting.tsx","src/renderer/src/components/settings/general/project-runtime/RuntimeChangeConfirm.tsx","src/renderer/src/components/settings/general/project-runtime/use-wsl-runtime-retired.ts","src/renderer/src/components/settings/general/project-runtime/wsl-runtime-retired-choices.test.tsx","src/renderer/src/components/settings/general/project-runtime/wsl-runtime-retired-choices.ts","src/renderer/src/components/settings/repository/project-runtime-folder-search.test.tsx","src/renderer/src/components/settings/repository/project/project-runtime-folder-visibility.test.tsx","src/renderer/src/components/settings/repository/runtime/ProjectWindowsRuntimeSetting.tsx","src/renderer/src/components/wsl-drive-project/WslDriveRuntimeAskSlot.tsx","src/renderer/src/components/wsl-drive-project/WslDriveRuntimeAsks.global.test.tsx","src/renderer/src/components/wsl-drive-project/WslDriveRuntimeAsks.tsx","src/renderer/src/components/wsl-drive-project/WslRuntimeRetiredNotices.test.tsx","src/renderer/src/components/wsl-drive-project/WslRuntimeRetiredNotices.tsx","src/renderer/src/components/wsl-drive-project/wsl-runtime-retired-notice.test.ts","src/renderer/src/components/wsl-drive-project/wsl-runtime-retired-notice.ts","src/renderer/src/i18n/locales/en.json","src/shared/remote-runtime/wsl-hosts/wsl-hosts-setting.ts","src/shared/settings/global-settings-base.ts"]},
+{"time":"2026-12-12T09:21:41Z","actor":"nwparker","sha":"b7f926ab7e37f0b5578c7d5a5c7836935cad880c","files":["src/renderer/src/lib/monaco-languages/pierre-range-legend.ts","src/renderer/src/lib/monaco-languages/pierre-range-tokens.ts","src/renderer/src/lib/monaco-languages/pierre-range-tokens.worker.ts","src/renderer/src/lib/monaco-languages/register-syntax-overlays.ts"]},
+{"time":"2026-12-12T09:22:08Z","actor":"nwparker","sha":"b9e95ba000635e061a7904c74d91b4506e23adb1","files":["mobile/packages/expo-two-way-audio/package.json","mobile/pnpm-lock.yaml","mobile/pnpm-workspace.yaml"]},
+{"time":"2026-12-12T09:24:27Z","actor":"ggpepperstech","sha":"94444143b59a98de09bce6f5921f924c0d44a47f","files":["mobile/src/session/MobileSessionSheets.tsx","mobile/src/session/agent-launch/mobile-new-tab-agent-options.ts","mobile/src/session/agent-launch/new-tab-agent-host-launch.ts","mobile/src/session/agent-launch/use-mobile-new-tab-agent-options.ts","mobile/src/session/tabs/MobileNewTabSheet.tsx","mobile/src/session/tabs/pending-session-selection.test.ts","mobile/src/session/tabs/pending-session-selection.ts","mobile/src/session/tabs/use-mobile-session-tab-application.ts","mobile/src/storage/session-view-preferences.test.ts","mobile/src/storage/session-view-preferences.ts"]},
+{"time":"2026-12-12T09:25:08Z","actor":"AmoabaKelvin","sha":"53124ea5f34331cc6bd75767017605f4ca24a59a","files":["mobile/src/components/reorder/DragReorderList.tsx","mobile/src/components/reorder/DragReorderRow.tsx","mobile/src/components/reorder/drag-reorder-scroll-lock.ts","mobile/src/components/reorder/drag-reorder-scroll-lock.web.ts","mobile/src/session/native-chat/MobileNativeChatView.tsx","mobile/src/session/native-chat/input/queued-messages/MobileQueuedMessageScrollList.tsx","mobile/src/session/native-chat/mobile-native-chat-view-styles.ts","mobile/web-entry/web-overrides.json"]},
+{"time":"2026-12-12T09:28:42Z","actor":"AmethystLiang","sha":"114bd172ccb700855dcb15aacbe7daef4ec86cd7","files":["config/scripts/locale-catalog/locale-cross-locale-key-overrides.mjs","src/renderer/src/i18n/locales/fr.json"]},
+{"time":"2026-12-12T09:29:56Z","actor":"nwparker","sha":"ebe997e8c217479bc6a1cf2e21ad70fcae3e62f8","files":["config/patches/@vscode__tree-sitter-wasm@0.3.1.patch","config/patches/monaco-editor@0.55.1.patch","pnpm-lock.yaml","pnpm-workspace.yaml","src/renderer/src/lib/editor/navigation/barrel-reexport-resolver.ts","src/renderer/src/lib/editor/navigation/direct-import-definition-resolver.ts","src/renderer/src/lib/editor/navigation/monaco-ast-editor-features.ts","src/renderer/src/lib/editor/navigation/monaco-code-navigation.ts","src/renderer/src/lib/editor/navigation/monaco-navigation-hover.ts","src/renderer/src/lib/editor/navigation/monaco-navigation-providers.ts","src/renderer/src/lib/editor/navigation/navigation-queries.ts","src/renderer/src/lib/editor/navigation/navigation-worker-client.ts","src/renderer/src/lib/editor/navigation/navigation.worker.ts","src/renderer/src/lib/editor/navigation/package-sibling-resolver.ts","src/renderer/src/lib/editor/navigation/same-file-definition-scan.ts","src/renderer/src/lib/editor/navigation/symbol-definition-resolver.ts","src/renderer/src/lib/editor/navigation/symbol-hover-resolver.ts","src/renderer/src/lib/editor/navigation/symbol-references-resolver.ts","src/renderer/src/lib/editor/navigation/tree-sitter-runtime.ts","src/renderer/src/lib/editor/navigation/workspace-symbol-resolver.ts","src/renderer/src/lib/monaco-languages/arkts-markdown-fences.ts","src/renderer/src/lib/monaco-languages/pierre-token-provider.ts"]},
+{"time":"2026-12-12T09:32:45Z","actor":"impinethanku","sha":"cccb428946a51f8debff6b04dd8c020deca5b9f9","files":["mobile/src/i18n/locales/ko.json","src/renderer/src/i18n/locales/ko.json"]},
+{"time":"2026-12-12T09:35:18Z","actor":"harrychan52","sha":"f3b769373b03edba05b1ad0711243945bf9bbe41","files":["src/renderer/src/components/plugins/page/PluginSettingsSection.fixture.tsx","src/renderer/src/components/plugins/page/PluginSettingsSection.tsx","src/renderer/src/i18n/locales/en.json"]}
+]
+</script><script>'use strict'
+function analyze(events, minutes = 15, translate = zh=>zh) {
+  if (!Array.isArray(events) || !events.length || events.length > 500)
+    throw Error(translate('请选择含 1–500 条事件的 JSON 数组','Choose a JSON array with 1–500 events'))
+  const actors = new Set()
+  let paths = 0
+  const ordered = events.map((e,i) => {
+    const at = typeof e?.time === 'string' ? Date.parse(e.time) : NaN
+    if (!Number.isFinite(at) || !/(Z|[+-]\d\d:\d\d)$/.test(e.time) ||
+        typeof e.actor !== 'string' || !e.actor.trim() || e.actor.length > 80 ||
+        !Array.isArray(e.files) || !e.files.length ||
+        e.files.some(f => typeof f !== 'string' || !f.trim() || f.length > 2048))
+      throw Error(translate('第 '+(i+1)+' 条数据有误，请检查 time（含时区）、actor 和 files','Invalid event '+(i+1)+'. Check time (with timezone), actor and files.'))
+    actors.add(e.actor)
+    paths += e.files.length
+    if (actors.size > 12 || paths > 20000) throw Error(translate('单次最多 12 位参与者、20,000 个文件记录，请缩小范围','Limit: 12 contributors and 20,000 file entries.'))
+    return {at,actor:e.actor,files:[...new Set(e.files)],sha:e.sha}
+  }).sort((a,b)=>a.at-b.at)
+  const latest = new Map()
+  ordered.forEach((e,i)=>{
+    e.links = []
+    for (const path of e.files) {
+      const prev = latest.get(path)
+      if (prev !== undefined && ordered[prev].actor !== e.actor &&
+          e.at - ordered[prev].at <= minutes*60000) {
+        e.links.push({path,prev})
+      }
+      latest.set(path,i)
+    }
+  })
+  return ordered
+}
+if (typeof module !== 'undefined') module.exports = {analyze}
+</script><script>'use strict'
+function aquarium(canvas) {
+  const c=canvas.getContext('2d')
+  const colors=['#ffac70','#bda1ff','#66dbff','#ffd569','#f78ca6','#82efc0','#99b5ff','#ff9775','#80ebe9','#fce08c','#ebafff','#e58598']
+  const fish=[
+    '       oo       ',
+    '      o22o      ',
+    'o   oo1122ooo   ',
+    '2ooo331331133o  ',
+    '122333133113333o',
+    '1222221221123.2o',
+    '122222122112222o',
+    '2ooo2112221222o ',
+    'o   oo111111oo  ',
+    '      o22ooo    ',
+    '       oo       ']
+  let names=[],actor='',prior='',w,h,background,positions=new Map(),last=0
+  const calm=matchMedia('(prefers-reduced-motion: reduce)').matches
+  function scenery() {
+    w=canvas.clientWidth;h=canvas.clientHeight
+    const ratio=Math.min(devicePixelRatio||1,2)
+    canvas.width=w*ratio;canvas.height=h*ratio;c.setTransform(ratio,0,0,ratio,0,0)
+    background=document.createElement('canvas')
+    background.width=canvas.width;background.height=canvas.height
+    const p=background.getContext('2d');p.scale(ratio,ratio)
+    let seed=137
+    const rand=()=> (seed=seed*16807%2147483647)/2147483647
+    const g=p.createLinearGradient(0,0,0,h)
+    ;['#177d8f','#0b516d','#093452','#081d33','#051427'].forEach((color,i)=>g.addColorStop(i/4,color))
+    p.fillStyle=g;p.fillRect(0,0,w,h)
+    for(let i=0;i<15;i++){
+      const x=rand()*w*1.2
+      p.fillStyle='rgba(113,246,229,0.045)';p.beginPath();p.moveTo(x,0);p.lineTo(x+rand()*60,0);p.lineTo(x-w*.17,h*.8);p.lineTo(x-w*.34,h*.8);p.fill()
+    }
+    for(let i=0;i<125;i++){
+      p.fillStyle='rgba(172,255,246,'+rand()*.3+')';p.fillRect(rand()*w,rand()*12,rand()*45+2,2)
+    }
+    for(let layer=0;layer<3;layer++){
+      p.fillStyle=['#0c4055','#092b43','#081e34'][layer]
+      for(let x=0;x<w;x+=9){
+        const y=h*(.78+layer*.075)+22*Math.sin(x/67+layer*4)+rand()*12
+        p.fillRect(x,y,10,h-y)
+      }
+    }
+    function plant(x,y,len,col,leaf){
+      const phase=rand()*6
+      for(let i=0;i<len;i++){
+        const dx=x+Math.round(Math.sin(i*.32+phase)*2)*4
+        p.fillStyle=col;p.fillRect(dx,y-4*i,6,5)
+        if(i%4===1){p.fillStyle=leaf;p.fillRect(dx+(i%8===1?-7:3),y-i*4-3,10,6)}
+      }
+    }
+    for(let i=0;i<54;i++){
+      const x=rand()*w
+      const side=Math.pow(Math.abs(x/w-.5)*2,5)
+      plant(x,h*(.88+rand()*.12),8+rand()*20+side*rand()*43,'#126064','#1a8881')
+    }
+    for(let i=0;i<85;i++){
+      const x=rand()*w,y=h-rand()*56
+      p.fillStyle=i%3?'#0b3044':'#123b4e';p.fillRect(x,y,24,12);p.fillRect(x+6,y-6,12,6)
+    }
+    for(let x of [w*.06,w*.91,w*.82])for(let i=0;i<5;i++)
+      plant(x+rand()*64-32,h-26,10+rand()*17,'#b15069','#f2827a')
+    draw(performance.now())
+  }
+  function draw(now){
+    const t=calm?0:now/1000
+    c.drawImage(background,0,0,w,h)
+    for(let i=0;i<52;i++){
+      const x=(i*113.31%w)+Math.sin(i+t*.45)*6,y=h-((i*57+t*(5+i%11))%h)
+      c.strokeStyle='rgba(172,246,250,.25)';c.beginPath();c.arc(x,y,1+i%4,0,7);c.stroke()
+    }
+    const cols=w<540?(names.length>8?3:2):names.length<=6?3:4
+    const rows=Math.ceil(names.length/cols), space=(h-146)/rows
+    const points=names.map((name,i)=>{
+      const row=Math.floor(i/cols),n=Math.min(cols,names.length-row*cols)
+      const x=(i%cols+.5)*w/n+Math.sin(i*.77+t*.55)*w/n*.09
+      const y=42+(row+.5)*space+Math.cos(t*1.1+i)*6
+      const xy=positions.get(name)||{x,y}
+      xy.x+=(x-xy.x)*(calm?1:.15);xy.y+=(y-xy.y)*(calm?1:.15)
+      positions.set(name,xy)
+      return {name,x:xy.x,y:xy.y,col:colors[i]}
+    })
+    const curr=points.find(p=>p.name===actor),prev=points.find(p=>p.name===prior)
+    if(curr&&prev){
+      c.save();c.beginPath();c.moveTo(prev.x,prev.y)
+      c.quadraticCurveTo((prev.x+curr.x)/2,Math.min(prev.y,curr.y)-32,curr.x,curr.y)
+      c.setLineDash([5,6]);c.lineDashOffset=-t*19;c.lineWidth=2;c.strokeStyle='#ffdf8c';c.stroke();c.restore()
+    }
+    for(const {name,x,y,col} of points){
+      const on=actor===name||prior===name
+      const s=Math.min(w/cols/23,space/19,on?4:3)
+      c.save();c.translate(Math.round(x),Math.round(y))
+      if(on){
+        const aura=c.createRadialGradient(0,0,0,0,0,15*s)
+        aura.addColorStop(0,actor===name?'#48ffd76b':'#ffbf514d');aura.addColorStop(1,'#00ffff00')
+        c.fillStyle=aura;c.fillRect(-15*s,-15*s,30*s,30*s)
+      }else c.globalAlpha=.65
+      c.save();c.scale((on&&prev&&curr?(actor===name?prev.x:curr.x)<x:x>w/2)?-1:1,1)
+      const paint={o:'#092136',1:'#fff2c9',2:col,3:col,'.':'#041526'}
+      fish.forEach((row,j)=>[...row].forEach((px,k)=>{
+        if(px===' ')return
+        c.fillStyle=paint[px]
+        const shift=k<4?Math.round(Math.sin(t*5+x)*s*.45):0
+        c.fillRect(Math.floor((k-8)*s),Math.floor((j-5)*s)+shift,Math.ceil(s),Math.ceil(s))
+        if(px==='3'){c.fillStyle='#ffffff50';c.fillRect(Math.floor((k-8)*s),Math.floor((j-5)*s),Math.ceil(s),Math.ceil(s))}
+      }));c.restore()
+      c.textAlign='center';c.font=(on?'bold ':'')+'12px system-ui';c.fillStyle=on?'#fffbda':'#d4ecfa'
+      const label=Array.from(name)
+      c.fillText(label.length>16?label.slice(0,14).join('')+'…':name,0,6*s+14,w/cols*.87)
+      if(name===actor){c.fillStyle='#74ffda';c.beginPath();c.moveTo(-5,-6*s-8);c.lineTo(5,-6*s-8);c.lineTo(0,-6*s-2);c.fill()}
+      c.restore()
+    }
+  }
+  function frame(now){
+    if(now-last>32){draw(now);last=now}
+    requestAnimationFrame(frame)
+  }
+  new ResizeObserver(scenery).observe(canvas)
+  scenery()
+  if(!calm)requestAnimationFrame(frame)
+  return (list,current,previous)=>{
+    if(list!==names)positions.clear()
+    names=list;actor=current;prior=previous;draw(performance.now())
+  }
+}
+</script><script>'use strict'
+let english=new URLSearchParams(location.search).get('lang')==='en'
+const L=(zh,en)=>english?en:zh
+function localize(){
+  document.documentElement.lang=L('zh-CN','en')
+  document.title='Tide Replay · '+L('协作回放','Team replay')
+  document.getElementById('language').textContent=L('EN','中文')
+  document.querySelectorAll('[data-en]').forEach(el=>{
+    el.dataset.zh??=el.textContent
+    el.textContent=L(el.dataset.zh,el.dataset.en)
+  })
+  document.querySelectorAll('[data-aria]').forEach(el=>{
+    el.dataset.original??=el.getAttribute('aria-label')
+    el.setAttribute('aria-label',L(el.dataset.original,el.dataset.aria))
+  })
+  const field=document.getElementById('message')
+  field.placeholder=L('一句话也可以。请删去私有路径、姓名和代码。','One sentence is fine. Remove private paths, names and code.')
+}
+localize()
+document.getElementById('language').onclick=()=>{
+  english=!english
+  localize()
+  const current=chosen, file=$('path').textContent
+  $('error').textContent=''
+  load(source,true)
+  select(index,current,file)
+  document.dispatchEvent(new Event('localechange'))
+}
+</script><script>'use strict'
+const $=id=>document.getElementById(id)
+const tank=aquarium($('tank'))
+const demo=[
+  ['Coral','src/menu.ts'],['Echo','tests/menu.spec.ts'],['Miso','src/theme.css'],
+  ['Echo','src/menu.ts'],['Koi','README.md'],['Coral','tests/menu.spec.ts'],
+  ['Echo','src/search.ts'],['Koi','src/theme.css'],['Miso','src/search.ts']
+].map(([actor,f],i)=>({time:new Date(Date.UTC(2026,11,12,10,i*2)).toISOString(),actor,files:[f]}))
+let events, names, index, chosen=0, source, timer, speed=1, custom
+const time=e=>new Date(e.at).toISOString().slice(11,19)
+const gap=(a,b)=>Math.floor((a.at-b.at)/60000) +L(' 分 ','m ')+Math.floor((a.at-b.at)/1000%60)+L(' 秒','s')
+function stop(){clearInterval(timer);timer=null;$('play').textContent=L('▶ 播放','▶ Play')}
+function select(i,linkIndex=0,focusPath){
+  index=i;chosen=linkIndex
+  const e=events[i],link=e.links[chosen],previous=link&&events[link.prev]
+  $('clock').textContent=new Date(e.at).toISOString().slice(0,10)+'  '+time(e)+' UTC'
+  $('pos').textContent=(i+1)+' / '+events.length
+  $('seek').value=i;$('prev').disabled=!i;$('next').disabled=i===events.length-1
+  $('who').textContent=previous?previous.actor+' → '+e.actor+'  ·  '+gap(e,previous):e.actor
+  $('path').textContent=focusPath||link?.path||e.files[0]
+  $('path').title=$('path').textContent
+  $('path').scrollLeft=$('path').scrollWidth
+  $('filelabel').textContent=L('查看 '+e.actor+' 修改的 '+e.files.length+' 个文件','Files changed by '+e.actor+' ('+e.files.length+')')
+  $('filelist').replaceChildren()
+  if($('files').open)showFiles()
+  $('detail').textContent=L('改动 '+e.files.length+' 个文件','Files changed · '+e.files.length)
+  if(source==='orca'){
+    for(const item of [previous,e].filter(Boolean)){
+      const a=document.createElement('a')
+      a.href='https://github.com/stablyai/orca/commit/'+item.sha
+      a.textContent=item.sha.slice(0,7);a.target='_blank';a.rel='noopener noreferrer'
+      $('detail').append('  ·  ',a)
+    }
+  }
+  for(const btn of $('jumps').children)btn.setAttribute('aria-current',String(btn.dataset.id===i+'-'+chosen))
+  tank(names,e.actor,previous?.actor)
+  document.dispatchEvent(new Event('replaychange'))
+}
+function showFiles(){
+  const fragment=document.createDocumentFragment()
+  const event=events[index]
+  const previous=new Map(event.links.map(l=>[l.path,l.prev]))
+  for(const path of event.files){
+    const li=document.createElement('li')
+    li.textContent=path
+    if(previous.has(path)){
+      const btn=document.createElement('button')
+      const i=previous.get(path)
+      btn.textContent=L('回看 '+events[i].actor+' 的改动','Replay '+events[i].actor+'’s edit')
+      btn.onclick=()=>{stop();select(i)}
+      li.append(' ',btn)
+    }
+    fragment.append(li)
+  }
+  $('filelist').replaceChildren(fragment)
+}
+$('files').ontoggle=()=>{if($('files').open)showFiles()}
+function start(){
+  if(index===events.length-1)select(0)
+  $('play').textContent=L('Ⅱ 暂停','Ⅱ Pause')
+  timer=setInterval(()=>{
+    if(index<events.length-1)select(index+1)
+    if(index===events.length-1)stop()
+  },1800/speed)
+}
+function load(key,keep=false){
+  const raw=key==='orca'?window.orcaEvents:key==='demo'?demo:custom
+  const analyzed=analyze(raw,Number($('window').value),L)
+  stop();source=key;events=analyzed
+  names=[...new Set(events.map(e=>e.actor))]
+  $('source').value=key
+  if(key==='local')$('source').selectedOptions[0].textContent=L('本地导入','Local import')
+  $('caption').textContent=key==='orca'?L('STABLYAI / ORCA   ·   公开提交样本','STABLYAI / ORCA   ·   PUBLIC SAMPLE'):key==='demo'?L('AGENT LAB   ·   模拟数据','AGENT LAB   ·   SIMULATION'):L('LOCAL   ·   本地导入','LOCAL   ·   IMPORT')
+  $('context').textContent=key==='orca'?L('GitHub · 2026-12-12 · 按样本时间排序，未分析代码内容','GitHub · 2026-12-12 · Commit metadata only'):key==='demo'?L('虚构工作流 · 未连接真实 Agent','Simulated events · No connected agent'):L('本地事件 · 按提供的时间排序','Local events · Sorted by timestamp')
+  $('seek').max=events.length-1
+  for(const id of ['seek','play'])$(id).disabled=events.length===1
+  $('files').open=false; $('jumps').replaceChildren();$('marks').replaceChildren()
+  let count=0
+  const list=document.createDocumentFragment()
+  events.forEach((e,i)=>{
+    if(e.links.length){
+      const m=document.createElement('i')
+      m.style.left=100*i/(events.length-1)+'%'
+      $('marks').append(m)
+    }
+    e.links.forEach((l,k)=>{
+      count++
+      const prev=events[l.prev],btn=document.createElement('button')
+      btn.className='jump';btn.dataset.id=i+'-'+k
+      btn.title=l.path
+      for(const [tag,text] of [['small',time(e)+L(' UTC · 间隔 ',' UTC · ')+gap(e,prev)],['b',l.path.split('/').pop()||l.path],['span',prev.actor+' → '+e.actor]]){
+        const node=document.createElement(tag);node.textContent=text;btn.append(node)
+      }
+      btn.onclick=()=>{stop();select(i,k)}
+      list.append(btn)
+    })
+  })
+  $('jumps').append(list)
+  if(!count)$('jumps').textContent=L('没有符合条件的接力记录。可扩大时间窗口。','No handoffs. Try a longer window.')
+  const stats=[[events.length,L('事件','events')],[names.length,L('参与者','people')],[count,L('次接力','handoffs')]]
+  $('stats').innerHTML=stats.map(([n,label])=>'<strong>'+n+'</strong> '+label).join('')
+  const first=events.findIndex(e=>e.links.length)
+  select(keep?index:Math.max(0,first))
+}
+$('play').onclick=()=>timer?stop():start()
+$('prev').onclick=()=>{stop();select(index-1)}
+$('next').onclick=()=>{stop();select(index+1)}
+$('speed').onclick=()=>{
+  speed=speed===1?2:speed===2?4:1
+  $('speed').textContent=speed+'×'
+  if(timer){stop();start()}
+}
+$('seek').oninput=e=>{stop();select(+e.target.value)}
+$('window').onchange=()=>load(source,true)
+$('source').onchange=e=>{$('error').textContent='';load(e.target.value)}
+$('pick').onclick=()=>$('upload').click()
+$('upload').onchange=async e=>{
+  const f=e.target.files[0]
+  if(!f)return
+  try{
+    if(f.size>5*1024*1024)throw Error(L('文件大小上限为 5 MB','File limit is 5 MB'))
+    const input=JSON.parse(await f.text())
+    analyze(input,15,L)
+    custom=input
+    if(!$('source').querySelector('[value="local"]'))$('source').add(new Option(L('本地导入','Local import'),'local'))
+    load('local');$('error').textContent=''
+  }catch(err){$('error').textContent=err instanceof SyntaxError?L('JSON 格式无效，请检查文件。','Invalid JSON. Check the file.'):err.message}
+  e.target.value=''
+}
+load('orca')
+</script>
+<script>'use strict'
+;(()=>{
+  const repo=document.querySelector('meta[name="project-repo"]').content
+  const version=document.querySelector('meta[name="version"]').content
+  const dialog=$('feedback')
+  function renderDialog(){
+  const prompts=[
+    L('哪一步最有用？下次会在什么场景打开它？','What helped you? When would you use it again?'),
+    L('你做了什么？期待看到什么？实际发生了什么？','What did you do, expect and see?'),
+    L('你想完成什么任务？现在卡在哪一步？','What are you trying to do? What got in your way?')
+  ]
+  $('release').textContent='v'+version+L(' · 支持 Codex CLI 实时回放、接力定位和中英文切换。',' · Codex CLI streaming, file handoffs and bilingual controls.')
+  if(repo){
+    const root='https://github.com/'+repo
+    const link=document.createElement('a')
+    link.href=root
+    link.target='_blank'
+    link.rel='noopener noreferrer'
+    link.textContent=L('打开项目主页 ↗','Open the project ↗')
+    $('subscribe').replaceChildren(link,L('，登录后选择 Watch → Custom → Releases，接收新版本通知。',' and choose Watch → Custom → Releases for updates.'))
+    $('issue').href=root+'/issues/new/choose'
+    $('issue').hidden=false
+  }
+  $('kind').onchange=()=>{
+    $('question').textContent=prompts[$('kind').selectedIndex]
+    $('status').textContent=''
+  }
+  $('kind').onchange()
+  }
+  renderDialog()
+  function openFeedback(){
+    stop()
+    $('status').textContent=''
+    dialog.showModal()
+  }
+  $('community').onclick=openFeedback
+  $('close-dialog').onclick=()=>dialog.close()
+  $('message').oninput=()=>{
+    $('copy').disabled=$('save').disabled=!$('message').value.trim()
+    $('status').textContent=''
+  }
+  const draft=()=>['Tide Replay v'+version+' · '+$('kind').value,'',$('message').value.trim()].join('\n')
+  $('copy').onclick=async()=>{
+    try {
+      await navigator.clipboard.writeText(draft())
+      $('status').textContent=repo?L('已复制，请在 GitHub 粘贴并确认后提交。','Copied. Review and submit on GitHub.'):L('已复制，可以发给邀请你试用的人。','Copied. Share it with your host.')
+    } catch {
+      $('status').textContent=L('浏览器未允许复制。请保存草稿，或选中文字手动复制。','Copy unavailable. Save your draft or copy the text manually.')
+    }
+  }
+  function download(name,content){
+    const link=document.createElement('a')
+    link.href=URL.createObjectURL(new Blob([content],{type:'text/plain;charset=utf-8'}))
+    link.download=name
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+  }
+  $('save').onclick=()=>{
+    download('tide-feedback.txt',draft())
+    $('status').textContent=L('已请求下载草稿，内容仍在本地。','Download requested. Your draft stays local.')
+  }
+  const exporter=$('exporter')
+  function showExporter(){
+  if(exporter){
+    const button=document.createElement('button')
+    button.textContent=L('下载导出工具','Get exporter')
+    button.onclick=()=>download('export.mjs',exporter.textContent)
+    $('export-help').replaceChildren(button,L('  在下载目录运行下方命令，再导入生成的 JSON。需要 Node.js 和 Git。默认用编号代替邮箱和文件路径。',' Run this in your downloads directory with Node.js and Git. Import the JSON. Emails and paths are aliased by default.'))
+  }
+  }
+  showExporter()
+  let step=0
+  function reset(){
+    $('guide').hidden=source!=='orca'
+    step=0
+    $('instruction').textContent=L($('instruction').dataset.zh,$('instruction').dataset.en)
+    $('walk').textContent=L($('walk').dataset.zh,$('walk').dataset.en)
+  }
+  document.addEventListener('replaychange',reset)
+  document.addEventListener('localechange',()=>{reset();renderDialog();showExporter()})
+  $('walk').onclick=()=>{
+  const stops=[
+    ['4628f6b',L('1 / 3　看绿色箭头。AmethystLiang 修改了 en.json。','1 / 3　Follow the green arrow. AmethystLiang edited en.json.'),L('下一位 →','Next →')],
+    ['335757d',L('2 / 3　14 分 44 秒后，nwparker 也改了它。虚线连接这两位作者。','2 / 3　14m 44s later, nwparker edited it too. Follow the dotted line.'),L('再往后看 →','Next edit →')],
+    ['f3b7693',L('3 / 3　又过了 13 分 46 秒，harrychan52 接手。点下方的提交编号可以核实改动。','3 / 3　13m 46s later, harrychan52 took over. Open a commit below to check the changes.'),L('说说体验','Give feedback')]
+  ]
+    if(step===stops.length){reset();openFeedback();return}
+    stop()
+    const next=step
+    const [sha,description,action]=stops[next]
+    if(Number($('window').value)<15){
+      $('window').value='15'
+      load('orca')
+    }
+    const i=events.findIndex(e=>e.sha.startsWith(sha))
+    if(i<0){reset();return}
+    select(i,0,events[i].files.find(path=>path.endsWith("/en.json")))
+    step=next+1
+    $('instruction').textContent=description
+    $('walk').textContent=action
+  }
+})()
+</script><script>'use strict'
+;(()=>{
+  if(document.body.dataset.live!=='true')return
+  const stream=new EventSource('events')
+  const banner=$('live')
+  let state='waiting',recording=[]
+  banner.hidden=false
+  function describe(){
+    const messages={
+      waiting:L('等待文件变更 · 下方仍为示例','Waiting for edits · Showing a sample below'),
+      recording:L('正在接收文件变更','Receiving file edits'),
+      finished:L('采集结束 · 可回放','Recording finished · Ready to replay'),
+      failed:L('采集失败或没有成功的文件变更，请检查终端。','Capture failed or no successful file edits. Check the terminal.'),
+      reconnecting:L('连接断开，正在重连…','Disconnected. Retrying…')
+    }
+    banner.textContent='Codex CLI · '+messages[state]
+    if(recording.length){
+      $('caption').textContent=L('CODEX CLI · 本地采集','CODEX CLI · LOCAL CAPTURE')
+      $('context').textContent=L('接收时间 · 线程与文件均使用编号','Receipt time · Aliased threads and paths')
+      $('source').selectedOptions[0].textContent='Codex CLI'
+    }
+  }
+  $('pick').hidden=true
+  $('source').disabled=true
+  document.addEventListener('localechange',describe)
+  document.addEventListener('replaychange',describe)
+  stream.onmessage=e=>{
+    const update=JSON.parse(e.data)
+    state=update.state
+    if(update.events)recording=update.events
+    if(update.event)recording.push(update.event)
+    if(recording.length&&(update.event||update.events)){
+      custom=recording
+      if(!$('source').querySelector('[value="local"]'))$('source').add(new Option('Codex CLI','local'))
+      load('local')
+      select(events.length-1)
+    }
+    describe()
+    if(state==='finished'||state==='failed')stream.close()
+  }
+  stream.onerror=()=>{state='reconnecting';describe()}
+  describe()
+})()
+</script>
+</body></html>
